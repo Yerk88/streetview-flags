@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeoGuessr világtérkép</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4efe4,#0f1a22);--ink:light-dark(#1b1f22,#eef1f2);--sea:light-dark(#bcd9e6,#13303f);--land:light-dark(#e6dcc6,#2c3a40);--line:light-dark(#ffffff,#0f1a22);--acc:#f2b705;--mut:light-dark(#5d635f,#9fb0b6);--card:light-dark(#fffdf8,#18262f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.band{padding-bottom:12px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{margin:0;color:var(--mut);max-width:66ch}
+.sub b{color:var(--ink)}
+</style>
+<header class="band">
+  <h1>Hol játszhatsz GeoGuessrt?</h1>
+  <p class="sub"><b>120 ország és terület</b> rendszeresen előfordul a játékban – ezeket a zászlajuk tölti ki. További <b>19 helyen</b> csak ritkán (halvány zászló). A többi helyen nincs hivatalos Street View.</p>
+</header>
+
+<style>
+.mapwrap{position:relative;margin:0 max(4vw,14px);border-radius:18px;overflow:hidden;background:var(--bg);height:min(72vh,760px);min-height:380px;box-shadow:0 10px 30px #0002}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#map:active{cursor:grabbing}
+#map path{vector-effect:non-scaling-stroke}
+.ctrl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.ctrl button{width:44px;height:44px;border:0;border-radius:12px;background:var(--card);color:var(--ink);font:600 22px Archivo,sans-serif;box-shadow:0 2px 8px #0003;cursor:pointer}
+.ctrl button:focus-visible{outline:3px solid var(--acc)}
+.lbl,.plbl{font:600 11px Archivo,sans-serif;fill:#fff;paint-order:stroke;stroke:#000a;stroke-width:3px;pointer-events:none;text-anchor:middle}
+.plbl{text-anchor:start}
+.card{position:absolute;left:12px;bottom:12px;right:12px;max-width:380px;background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:0 6px 20px #0004;display:none;gap:12px;align-items:center}
+.card.on{display:flex}
+.card img{width:64px;height:48px;border-radius:5px;object-fit:cover;flex:none;box-shadow:0 0 0 1px #0002}
+.card .nf{width:64px;height:48px;border-radius:5px;flex:none;background:var(--land);display:grid;place-items:center;color:var(--mut);font-size:13px}
+.card h3{margin:0;font-size:18px;line-height:1.2}
+.card p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.card a{color:inherit;font-weight:600}
+.card .x{border:0;background:none;color:var(--mut);font-size:22px;width:44px;height:44px;margin:-10px -10px 0 auto;align-self:flex-start;cursor:pointer;flex:none}
+.mapwrap.fsm{position:fixed;inset:0;margin:0;height:100dvh;max-height:none;border-radius:0;z-index:50;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body.lock{overflow:hidden}
+@media(max-width:600px){.mapwrap:not(.fsm){height:460px}}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+</style>
+<div class="mapwrap">
+  <div class="load" id="load">Térkép betöltése…</div>
+  <svg id="map" role="img" aria-label="Világtérkép a GeoGuessr-országok zászlóival"></svg>
+  <div class="ctrl">
+    <button id="zin" aria-label="Nagyítás">+</button>
+    <button id="zout" aria-label="Kicsinyítés">−</button>
+    <button id="zres" aria-label="Teljes nézet">⤢</button>
+    <button id="names" aria-label="Nevek ki/be" style="font-size:15px">Aa</button>
+    <button id="fs" aria-label="Teljes képernyő" style="font-size:18px">⛶</button>
+  </div>
+  <div class="card" id="card" aria-live="polite"></div>
+</div>
+
+<style>
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14px;color:var(--mut);padding-top:14px}
+.legend span{display:flex;align-items:center;gap:8px}
+.sw{width:26px;height:18px;border-radius:4px;flex:none}
+.search{margin-top:20px;width:100%;max-width:420px;font:16px Archivo,sans-serif;padding:11px 14px;border-radius:12px;border:1px solid light-dark(#0002,#fff3);background:var(--card);color:var(--ink)}
+.search:focus-visible{outline:3px solid var(--acc)}
+details{margin-top:14px;border-top:1px solid light-dark(#0001,#fff1);padding-top:10px}
+summary{font-weight:600;font-size:18px;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}
+summary small{color:var(--mut);font-weight:400;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.chips button{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px 6px 8px;border-radius:999px;border:1px solid light-dark(#0001,#fff2);background:var(--card);color:var(--ink);font:500 15px Archivo,sans-serif;cursor:pointer}
+.chips button.rr{opacity:.6;border-style:dashed}
+.chips img{width:28px;height:21px;border-radius:3px;object-fit:cover}
+.chips button:focus-visible{outline:3px solid var(--acc)}
+.note{font-size:13px;color:var(--mut);margin-top:22px;max-width:72ch}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="legend">
+    <span><i class="sw" style="background:linear-gradient(90deg,#477050 33%,#fff 33% 66%,#ce2939 66%)"></i>Gyakori a GeoGuessrben</span>
+    <span><i class="sw" style="background:linear-gradient(90deg,#477050 33%,#fff 33% 66%,#ce2939 66%);opacity:.4;outline:2px dashed var(--mut)"></i>Ritka (ritkán vagy csak egyes pályákon)</span>
+    <span><i class="sw" style="background:var(--land)"></i>Nincs hivatalos lefedettség</span>
+  </div>
+  <input class="search" id="q" type="search" placeholder="Ország keresése…" aria-label="Ország keresése">
+  <div id="lists"></div>
+  <p class="note">Térképadatok: Natural Earth / world-atlas, zászlók: flag-icons. Forrás: GeoHints besorolás (2026. november), az eraguessr.ai összesítése alapján. A kis országok és szigetek nagyításnál kis zászlóval jelennek meg. A vitatott vagy lefedetlen részek (pl. Észak-Ciprus, Francia Guyana) zászló nélkül maradnak. Koppints egy országra a részletekért; két ujjal vagy görgővel nagyíthatsz.</p>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+const NUM={"4":"af","8":"al","10":"aq","12":"dz","16":"as","20":"ad","24":"ao","28":"ag","31":"az","32":"ar","36":"au","40":"at","44":"bs","48":"bh","50":"bd","51":"am","52":"bb","56":"be","60":"bm","64":"bt","68":"bo","70":"ba","72":"bw","76":"br","84":"bz","86":"io","90":"sb","92":"vg","96":"bn","100":"bg","104":"mm","108":"bi","112":"by","116":"kh","120":"cm","124":"ca","132":"cv","136":"ky","140":"cf","144":"lk","148":"td","152":"cl","156":"cn","158":"tw","170":"co","174":"km","178":"cg","180":"cd","184":"ck","188":"cr","191":"hr","192":"cu","196":"cy","203":"cz","204":"bj","208":"dk","212":"dm","214":"do","218":"ec","222":"sv","226":"gq","231":"et","232":"er","233":"ee","234":"fo","238":"fk","239":"gs","242":"fj","246":"fi","248":"ax","250":"fr","258":"pf","260":"tf","262":"dj","266":"ga","268":"ge","270":"gm","275":"ps","276":"de","288":"gh","296":"ki","300":"gr","304":"gl","308":"gd","316":"gu","320":"gt","324":"gn","328":"gy","332":"ht","334":"hm","336":"va","340":"hn","344":"hk","348":"hu","352":"is","356":"in","360":"id","364":"ir","368":"iq","372":"ie","376":"il","380":"it","384":"ci","388":"jm","392":"jp","398":"kz","400":"jo","404":"ke","408":"kp","410":"kr","414":"kw","417":"kg","418":"la","422":"lb","426":"ls","428":"lv","430":"lr","434":"ly","438":"li","440":"lt","442":"lu","446":"mo","450":"mg","454":"mw","458":"my","462":"mv","466":"ml","470":"mt","478":"mr","480":"mu","484":"mx","492":"mc","496":"mn","498":"md","499":"me","500":"ms","504":"ma","508":"mz","512":"om","516":"na","520":"nr","524":"np","528":"nl","531":"cw","533":"aw","534":"sx","540":"nc","548":"vu","554":"nz","558":"ni","562":"ne","566":"ng","570":"nu","574":"nf","578":"no","580":"mp","583":"fm","584":"mh","585":"pw","586":"pk","591":"pa","598":"pg","600":"py","604":"pe","608":"ph","612":"pn","616":"pl","620":"pt","624":"gw","626":"tl","630":"pr","634":"qa","642":"ro","643":"ru","646":"rw","652":"bl","654":"sh","659":"kn","660":"ai","662":"lc","663":"mf","666":"pm","670":"vc","674":"sm","678":"st","682":"sa","686":"sn","688":"rs","690":"sc","694":"sl","702":"sg","703":"sk","704":"vn","705":"si","706":"so","710":"za","716":"zw","724":"es","728":"ss","729":"sd","732":"eh","740":"sr","748":"sz","752":"se","756":"ch","760":"sy","762":"tj","764":"th","768":"tg","776":"to","780":"tt","784":"ae","788":"tn","792":"tr","795":"tm","796":"tc","800":"ug","804":"ua","807":"mk","818":"eg","826":"gb","831":"gg","832":"je","833":"im","834":"tz","840":"us","850":"vi","854":"bf","858":"uy","860":"uz","862":"ve","876":"wf","882":"ws","887":"ye","894":"zm"};
+const TIER={},CONT={},RT={};
+const add=(c,t,s)=>s.split(' ').forEach(a=>{TIER[a]=t;CONT[a]=c});
+add('Afrika',2,'bw sz gh ke ls na ng re rw st sn za tn ug');add('Afrika',1,'mg eg ml tz');
+add('Ázsia',2,'bd bt kh cx hk in id il jp jo kz kg la lb mo my mn np om ps ph qa ru sg kr lk tw th ae vn');add('Ázsia',1,'cn cc pk af io iq');
+add('Európa',2,'ax al ad at be ba bg hr cy cz dk ee fo fi fr ge de gi gr hu is ie im it je xk lv li lt lu mt mc me nl mk no pl pt ro sm rs sk si es se ch tr ua gb');add('Európa',1,'sj by');
+add('Észak-Amerika',2,'bm ca cr cw do gl gt mx pa pr pm us vi');add('Észak-Amerika',1,'mq');
+add('Dél-Amerika',2,'ar bo br cl co ec py pe uy');add('Dél-Amerika',1,'fk gs');
+add('Óceánia',2,'as au gu nz mp');add('Óceánia',1,'pn um vu');add('Antarktisz',1,'aq');
+'mg cn cc pk sj'.split(' ').forEach(a=>RT[a]='Ritkább (U)');'eg ml tz af io iq by mq fk gs pn um vu aq'.split(' ').forEach(a=>RT[a]='Nagyon ritka (R)');
+const HU={us:'Egyesült Államok',gb:'Egyesült Királyság',ru:'Oroszország',kr:'Dél-Korea',sz:'Szváziföld (Eswatini)',um:'USA külső szigetek',st:'São Tomé és Príncipe',ax:'Åland',fo:'Feröer',sj:'Svalbard',cx:'Karácsony-sziget',cc:'Kókusz-szigetek',io:'Brit Indiai-óceáni Terület',gs:'Déli-Georgia',pm:'Saint-Pierre és Miquelon',vi:'Amerikai Virgin-szigetek',mp:'Északi-Mariana-szigetek',ba:'Bosznia-Hercegovina',mk:'Észak-Macedónia',cz:'Csehország',ae:'Egyesült Arab Emírségek',do:'Dominikai Köztársaság',za:'Dél-afrikai Köztársaság',cd:'Kongói DK',cg:'Kongói Köztársaság',kp:'Észak-Korea',fk:'Falkland-szigetek',pn:'Pitcairn-szigetek',aq:'Antarktisz',hk:'Hongkong',mo:'Makaó',ps:'Palesztina',xk:'Koszovó'};
+let DN=null;try{DN=new Intl.DisplayNames(['hu'],{type:'region'})}catch(e){}
+const nm=(a,en)=>HU[a]||(a&&DN?(()=>{try{return DN.of(a.toUpperCase())}catch(e){return en}})():en)||en;
+const prop=(a,en)=>({a:a||'',n:nm(a,en),t:TIER[a]||0,c:CONT[a]||'',r:RT[a]||''});
+const CDN='https://cdn.jsdelivr.net/npm/';
+async function loadAll(msg){
+  msg('Térképadatok letöltése…');
+  const t=await (await fetch(CDN+'world-atlas@2.0.2/countries-50m.json')).json();
+  const feats=[];const cen=p=>{let x=0,y=0;for(const q of p[0]){x+=q[0];y+=q[1]}return[x/p[0].length,y/p[0].length]};
+  for(const g of t.objects.countries.geometries){
+    const en=g.properties.name;let a=NUM[+g.id]||'';
+    if(en==='Kosovo')a='xk';if(en==='Somaliland')a='so';if(en==='N. Cyprus')a='';if(en==='Siachen Glacier')continue;
+    const f=topojson.feature(t,g);
+    if(en==='Indian Ocean Ter.'||a==='fr'||a==='no'){
+      const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates,grp={};
+      for(const p of polys){const[x,y]=cen(p);let k;
+        if(en==='Indian Ocean Ter.')k=x>100?'cx':'cc';
+        else if(a==='fr')k=(x>-10&&x<12&&y>40)?'fr':(x>50&&x<60&&y<-19)?'re':(x<-60.7&&x>-61.4&&y>14.3&&y<15)?'mq':'fr-o';
+        else k=(y>73||x<-5)?'sj':'no';(grp[k]=grp[k]||[]).push(p)}
+      for(const k in grp){const p=k==='fr-o'?{a:'',n:'Francia tengerentúli terület',t:0,c:'',r:''}:prop(k,en);feats.push({type:'Feature',properties:p,geometry:{type:'MultiPolygon',coordinates:grp[k]}})}
+      continue}
+    feats.push({type:'Feature',properties:prop(a,en),geometry:f.geometry});
+  }
+  const pts=[['gi',-5.35,36.14],['um',-177.37,28.21],['um',166.63,19.29]].map(([a,x,y])=>({type:'Feature',properties:prop(a),geometry:{type:'Point',coordinates:[x,y]}}));
+  const codes=Object.keys(TIER),FL={};let done=0;
+  await Promise.all(codes.map(async c=>{try{let s=await (await fetch(CDN+'flag-icons@7.6.0/flags/4x3/'+c+'.svg')).text();
+    s=s.replace('<svg ','<svg preserveAspectRatio="xMidYMid slice" ');FL[c]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)}catch(e){FL[c]=''}
+    msg('Zászlók: '+(++done)+' / '+codes.length)}));
+  return {AF:feats,PTS:pts,FL};
+}
+</script>
+<script>
+function start({AF,PTS,FL}){
+const svg=d3.select('#map'),wrap=document.querySelector('.mapwrap');
+const defs=svg.append('defs'),g=svg.append('g');
+const proj=d3.geoNaturalEarth1(),path=d3.geoPath(proj);
+const card=document.getElementById('card');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stat=p=>p.t===2?'Gyakori a GeoGuessrben':p.t===1?(p.r||'Ritka')+' – ritkán fordul elő':'Nincs hivatalos Street View';
+let FZ=11,W=0,H=0,K=1,hide=false,small=[];
+function fit(k){
+  g.selectAll('.lbl').each(function(f){const z=Math.min(FZ,.92*f._l.w*k/(f.properties.n.length*.57));const ok=!hide&&z>=10&&f._l.h*k>z*2.7;this.style.display=ok?'':'none';if(ok){this.style.fontSize=(z/k)+'px';this.style.strokeWidth=(3/k)+'px'}});
+  g.selectAll('.pin').style('display',d=>(k>=d.min&&d.sz*k<18)?null:'none').attr('transform',d=>`translate(${d.x},${d.y}) scale(${1/k})`);
+  g.selectAll('.plbl').style('display',hide?'none':null);
+}
+const zoom=d3.zoom().scaleExtent([1,120]).on('zoom',e=>{K=e.transform.k;g.attr('transform',e.transform);FZ=Math.min(20,11*Math.pow(K,.3));fit(K)});
+svg.call(zoom).on('dblclick.zoom',null);
+
+function labelPos(f){
+  const polys=(f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates);
+  let big=null,ba=0;for(const p of polys){const r=p[0].map(c=>proj(c)).filter(Boolean);if(r.length<3)continue;const a=Math.abs(d3.polygonArea(r));if(a>ba){ba=a;big=r}}
+  if(!big)return null;
+  const xs=big.map(p=>p[0]),ys=big.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),h=y1-y0;
+  const inside=(x,y)=>d3.polygonContains(big,[x,y]);let best=null;
+  for(const fx of [.5,.4,.6,.3,.7]){const x=x0+(x1-x0)*fx;
+    for(let y=y1;y>y0+h*.45;y-=h/60){if(inside(x,y)){let l=x,r=x;const st=(x1-x0)/200||.1;while(inside(l-st,y-h*.04)&&l>x0)l-=st;while(inside(r+st,y-h*.04)&&r<x1)r+=st;
+      if(!best||r-l>best.w)best={x:(l+r)/2,y,w:r-l,h};break}}}
+  return best||{x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h};
+}
+function draw(){
+  W=wrap.clientWidth;H=wrap.clientHeight;
+  proj.fitExtent([[10,10],[W-10,H-10]],{type:'Sphere'});
+  g.selectAll('*').remove();defs.selectAll('clipPath').remove();
+  g.append('path').datum({type:'Sphere'}).attr('d',path).attr('fill','var(--sea)');
+  const cs=g.append('g');small=[];
+  AF.forEach((f,i)=>{
+    const p=f.properties,d=path(f);if(!d)return;
+    const grp=cs.append('g').style('cursor','pointer').on('click',ev=>{ev.stopPropagation();show(f)});
+    grp.append('path').attr('d',d).attr('fill','var(--land)');
+    f._b=path.bounds(f);
+    if(p.t&&FL[p.a]){
+      const id='cl'+i;defs.append('clipPath').attr('id',id).append('path').attr('d',d);
+      const [[x0,y0],[x1,y1]]=f._b;
+      grp.append('image').attr('href',FL[p.a]).attr('x',x0).attr('y',y0).attr('width',Math.max(x1-x0,1)).attr('height',Math.max(y1-y0,1))
+        .attr('preserveAspectRatio','xMidYMid slice').attr('clip-path','url(#'+id+')').attr('opacity',p.t===2?1:.38);
+      const sz=Math.max(x1-x0,y1-y0);
+      if(sz<7)small.push({f,sz,x:(x0+x1)/2,y:(y0+y1)/2,min:sz<2.5?2.2:3.5});
+      f._l=labelPos(f);
+    }
+    grp.append('path').attr('d',d).attr('fill','none').attr('stroke',p.t===2?'#111':'var(--line)').attr('stroke-width',p.t===2?.9:.5).attr('stroke-dasharray',p.t===1?'4 3':null);
+  });
+  PTS.forEach(f=>{const [x,y]=proj(f.geometry.coordinates);f._b=[[x-1,y-1],[x+1,y+1]];small.push({f,sz:0,x,y,min:2.2})});
+  g.append('g').selectAll('text').data(AF.filter(f=>f._l)).join('text').attr('class','lbl').attr('x',f=>f._l.x).attr('y',f=>f._l.y).attr('dy','-0.55em').text(f=>f.properties.n);
+  const pins=g.append('g').selectAll('g').data(small).join('g').attr('class','pin').style('cursor','pointer').on('click',(ev,d)=>{ev.stopPropagation();show(d.f)});
+  pins.append('image').attr('href',d=>FL[d.f.properties.a]).attr('x',-10).attr('y',-22).attr('width',20).attr('height',15).attr('preserveAspectRatio','none').attr('opacity',d=>d.f.properties.t===2?1:.6);
+  pins.append('rect').attr('x',-10).attr('y',-22).attr('width',20).attr('height',15).attr('fill','none').attr('stroke','#111').attr('stroke-width',1);
+  pins.append('circle').attr('r',2.5).attr('fill','#111');
+  pins.append('line').attr('y1',-7).attr('y2',-2).attr('stroke','#111');
+  pins.append('text').attr('class','plbl').attr('x',13).attr('y',-10).text(d=>d.f.properties.n);
+  svg.call(zoom.transform,d3.zoomIdentity);
+}
+function show(f){
+  const p=f.properties,q=encodeURIComponent(p.n);
+  card.innerHTML=(p.t&&FL[p.a]?`<img src="${FL[p.a]}" alt="">`:`<div class="nf">nincs</div>`)+
+   `<div><h3>${esc(p.n)}</h3><p>${esc(stat(p))}</p>${p.c?`<p>${esc(p.c)} · <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Térkép</a></p>`:''}</div><button class="x" aria-label="Bezárás">×</button>`;
+  card.classList.add('on');
+  card.querySelector('.x').onclick=()=>card.classList.remove('on');
+  const [[x0,y0],[x1,y1]]=f._b;let k=Math.min(60,.6/Math.max((x1-x0)/W,(y1-y0)/H));
+  if(f.geometry.type==='Point')k=30;
+  svg.transition().duration(800).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(Math.max(1,k)).translate(-(x0+x1)/2,-(y0+y1)/2));
+}
+svg.on('click',()=>card.classList.remove('on'));
+document.getElementById('zin').onclick=()=>svg.transition().call(zoom.scaleBy,1.8);
+document.getElementById('zout').onclick=()=>svg.transition().call(zoom.scaleBy,1/1.8);
+document.getElementById('zres').onclick=()=>{card.classList.remove('on');svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity)};
+const fsb=document.getElementById('fs');
+function setFs(on){wrap.classList.toggle('fsm',on);document.body.classList.toggle('lock',on);fsb.textContent=on?'✕':'⛶';fsb.setAttribute('aria-label',on?'Kilépés a teljes képernyőből':'Teljes képernyő')}
+fsb.onclick=()=>{const on=!wrap.classList.contains('fsm');setFs(on);try{if(on&&wrap.requestFullscreen)wrap.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch(e){}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&wrap.classList.contains('fsm'))setFs(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&wrap.classList.contains('fsm')&&!document.fullscreenElement)setFs(false)});
+document.getElementById('names').onclick=()=>{hide=!hide;fit(K)};
+
+const seen=new Set(),items=[];
+for(const f of [...AF,...PTS]){const p=f.properties;if(!p.t||seen.has(p.a))continue;seen.add(p.a);items.push(f)}
+const conts=['Európa','Ázsia','Afrika','Észak-Amerika','Dél-Amerika','Óceánia','Antarktisz'];
+const lists=document.getElementById('lists');
+lists.innerHTML=conts.map(c=>{const it=items.filter(f=>f.properties.c===c).sort((a,b)=>(b.properties.t-a.properties.t)||a.properties.n.localeCompare(b.properties.n,'hu'));
+  return `<details open data-c="${c}"><summary>${c} <small>${it.filter(f=>f.properties.t===2).length} gyakori, ${it.filter(f=>f.properties.t===1).length} ritka</small></summary><div class="chips">${it.map(f=>`<button data-a="${f.properties.a}" data-n="${esc(f.properties.n.toLowerCase())}" class="${f.properties.t===1?'rr':''}"><img src="${FL[f.properties.a]}" alt="">${esc(f.properties.n)}</button>`).join('')}</div></details>`}).join('');
+lists.querySelectorAll('button').forEach(b=>b.onclick=()=>{wrap.scrollIntoView({behavior:'smooth',block:'center'});show(items.find(f=>f.properties.a===b.dataset.a))});
+document.getElementById('q').addEventListener('input',e=>{const v=e.target.value.trim().toLowerCase();
+  lists.querySelectorAll('details').forEach(dt=>{let n=0;dt.querySelectorAll('button').forEach(b=>{const m=!v||b.dataset.n.includes(v);b.style.display=m?'':'none';if(m)n++});dt.style.display=n?'':'none';if(v)dt.open=true})});
+let rw;const ro=new ResizeObserver(()=>{clearTimeout(rw);rw=setTimeout(()=>{if(wrap.clientWidth!==W||wrap.clientHeight!==H)draw()},150)});ro.observe(wrap);
+draw();
+document.getElementById('load').remove();
+}
+loadAll(m=>{document.getElementById('load').textContent=m}).then(start).catch(e=>{document.getElementById('load').textContent='Nem sikerült betölteni a térképet. Frissítsd az oldalt.';console.error(e)});
+</script>
+</body>
+</html>
